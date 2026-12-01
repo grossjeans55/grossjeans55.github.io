@@ -121,6 +121,21 @@
   .persona[aria-pressed="true"] { border-color: var(--accent); }
   .persona[aria-pressed="true"] .act { color: var(--accent); font-weight: 700; }
   .lbl.ptag { border-width: 2px; }
+  .panel .story, .panel .note, .panel .hint, .eco-btn .who small { display: none !important; }
+  .eco-btns { display: flex; flex-direction: column; gap: 6px; }
+  .eco-btn {
+    display: flex; gap: 10px; align-items: center; text-align: left; width: 100%;
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: transparent;
+    color: var(--ink); font: inherit; font-size: 14px; cursor: pointer;
+  }
+  .eco-btn .tag { flex: none; font-family: var(--font-num); font-size: 11px; font-weight: 700; color: #FBFBF8; border-radius: 4px; padding: 1px 6px; }
+  .eco-btn .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .eco-btn .who b { font-weight: 700; }
+  .eco-btn .who b em { font-style: normal; font-weight: 600; }
+  .eco-btn .who b em.p { color: var(--eco-p); }
+  .eco-btn .who b em.a { color: var(--eco-a); }
+  .eco-btn .who small { color: var(--soft); font-size: 12px; }
+  .eco-btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   @media (prefers-reduced-motion: reduce) { .restore { transition: none; } }
 </style>
 </head>
@@ -172,6 +187,11 @@
       <label><input type="checkbox" id="t-cars" checked><span>자동차</span></label>
       <label><input type="checkbox" id="t-people" checked><span>사람</span></label>
     </div>
+  </div>
+
+  <div class="group">
+    <span class="group-label">친환경 요소</span>
+    <div class="eco-btns" id="eco-btns" role="group" aria-label="친환경 요소 강조"></div>
   </div>
 
   <div class="group">
@@ -384,6 +404,8 @@
     const g = new THREE.ShapeGeometry(shapeFrom(pts)); g.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(g, material); m.position.y = y; m.receiveShadow = true; parent.add(m); return m;
   }
+  // what each eco element is made of, filled in as the parts are built (for the highlight menu)
+  const ECO_PARTS = { p1: [], p2: [], a1: [], a2: [] };
   function prism(pts, y0, y1, material, parent, holes) {
     const g = new THREE.ExtrudeGeometry(shapeFrom(pts, holes), { depth: y1 - y0, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
@@ -480,15 +502,24 @@
   const westBefore = new THREE.Group(), westAfter = new THREE.Group(); bld.add(westBefore, westAfter);
   box(BL, DECK - 0.11, BW, mat.charcoal, 0, (DECK - 0.11) / 2, 0, 0, westBefore);   // 1F, closed today
   // wash bays: open to the south (drying zone), partitions every 4.8 m, a pressure stand and boom per bay
-  function washBays(g, u0, n, bw, depth, H, wallMat, clerestory) {
+  // inner: optional light finish for the three inside faces of each bay (back wall + both sides); the outside keeps wallMat
+  function washBays(g, u0, n, bw, depth, H, wallMat, clerestory, inner) {
     if (clerestory) {
       // north-facing high window band: soft, shadow-free light for checking paint
       const solid = H - 1.6, poly = M(0xE6EEF0, { transparent: true, opacity: 0.5, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false });
       box(n * bw, solid, 0.3, wallMat, u0 + n * bw / 2, solid / 2, -depth / 2, 0, g);
-      box(n * bw, 1.25, 0.08, poly, u0 + n * bw / 2, solid + 0.625, -depth / 2 - 0.08, 0, g).castShadow = false;
+      const cl = box(n * bw, 1.25, 0.08, poly, u0 + n * bw / 2, solid + 0.625, -depth / 2 - 0.08, 0, g); cl.castShadow = false; ECO_PARTS.p2.push(cl);
       box(n * bw, 0.35, 0.3, wallMat, u0 + n * bw / 2, H - 0.175, -depth / 2, 0, g);
     } else box(n * bw, H, 0.2, wallMat, u0 + n * bw / 2, H / 2, -depth / 2, 0, g);
-    for (let k = 0; k <= n; k++) box(0.2, H, depth, wallMat, u0 + k * bw, H / 2, 0, 0, g);
+    const parts = [];
+    for (let k = 0; k <= n; k++) { const w = box(0.2, H, depth, (inner && k > 0 && k < n) ? inner : wallMat, u0 + k * bw, H / 2, 0, 0, g); if (inner && k > 0 && k < n) parts.push(w); }
+    if (inner) {
+      const backZ = -depth / 2 + (clerestory ? 0.15 : 0.1) + 0.012, solidH = clerestory ? H - 1.6 : H;
+      const lin = [box(n * bw - 0.2, solidH, 0.02, inner, u0 + n * bw / 2, solidH / 2, backZ, 0, g)];
+      if (clerestory) lin.push(box(n * bw - 0.2, 0.35, 0.02, inner, u0 + n * bw / 2, H - 0.175, backZ, 0, g));
+      lin.push(box(0.02, H, depth - 0.1, inner, u0 + 0.112, H / 2, 0, 0, g), box(0.02, H, depth - 0.1, inner, u0 + n * bw - 0.112, H / 2, 0, 0, g));
+      ECO_PARTS.p2.push(...lin, ...parts);
+    }
     box(n * bw, 0.6, 0.25, wallMat, u0 + n * bw / 2, H - 0.3, depth / 2, 0, g);
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(n * bw, depth), mat.bayFloor); fl.rotation.x = -Math.PI / 2; fl.position.set(u0 + n * bw / 2, 0.06, 0); fl.receiveShadow = true; g.add(fl);
     for (let k = 0; k < n; k++) {
@@ -498,7 +529,7 @@
       box(bw * 0.7, 0.02, 0.3, mat.drain, c, 0.07, 0.4, 0, g);
     }
   }
-  washBays(westAfter, -BL / 2, 5, 4.8, BW, DECK - 0.11, mat.charcoal);
+  washBays(westAfter, -BL / 2, 5, 4.8, BW, DECK - 0.11, mat.charcoal, true, mat.bayWall);
   box(0.2, F2H, BW, mat.charcoal, -BL / 2, DECK + F2H / 2, 0, 0, westBefore); // west wall (closed today)
   // south wall: closed today with two small windows ...
   box(BL, F2H, 0.2, mat.charcoal, 0, DECK + F2H / 2, BW / 2, 0, westBefore);
@@ -683,7 +714,7 @@
   // (rect() kept for laying out ceiling light bands)
   const rect = (f, u0, u1, v0, v1) => [f(u0, v0), f(u1, v0), f(u1, v1), f(u0, v1)];
   const VOIDS = [];   // deck stays one open floor (voids tried in v1.4 and dropped)
-  prism(DECK_OUT, DECK_TOP - SLAB, DECK_TOP, mat.deck, after, VOIDS);
+  ECO_PARTS.p1.push(prism(DECK_OUT, DECK_TOP - SLAB, DECK_TOP, mat.deck, after, VOIDS));
   // ---- panel LED ceiling in every bay of the structural grid, three control tiers ----
   //  route : main routes, on whenever open       work : bays + drying spots, on when occupied (sensors)
   //  edge  : within 5.5 m of an open deck edge, daylight is enough so on only after dark     rest : on after dark
@@ -742,7 +773,7 @@
   for (let k = 0; k < 5; k++) { const c = -BL / 2 + 4.8 * (k + 0.5); [-1.25, 0, 1.25].forEach(du => [-2.5, -1.25, 0, 1.25, 2.5].forEach(v => { const [tx, ty] = local(c + du, v); addTile(tx, ty, DECK - 0.11 - 0.05, A, 'work', false); })); }
   const ledMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.15, 0.04, 1.15), new THREE.MeshBasicMaterial({ color: 0xFFFFFF }), ledTiles.length);
   (function () { const d = new THREE.Object3D(); ledTiles.forEach((t, i) => { d.position.set(t.x, t.y, t.z); d.rotation.set(0, t.rot, 0); d.updateMatrix(); ledMesh.setMatrixAt(i, d.matrix); ledMesh.setColorAt(i, new THREE.Color(0x565A5B)); }); })();
-  after.add(ledMesh);
+  after.add(ledMesh); ECO_PARTS.a1.push(ledMesh);
   // night: light the lower level the panels shine on. one soft pool on the floor under every panel (additive, cheap)
   // plus a few real lights for cars, walls and people; the white soffit and bay walls pick up a warm bounce
   const floorGlow = (function () {
@@ -757,7 +788,7 @@
   const UNDER_LIGHTS = [local(-6, 9.5), local(7, 10.5), local(0, 0.3), fromRow(-4, 6.5), fromRow(9, 6.5), fromRow(10, 18)];
   UNDER_LIGHTS.forEach(([tx, ty]) => { const w = W(tx, ty); const pl = new THREE.PointLight(0xFFF1DC, 0, 15, 2); pl.position.set(w.x, 2.9, w.z); after.add(pl); nightLights.push([pl, 0.95]); });
   // battery cabinet (ESS) beside the rain tank
-  (function () { const e = W(742, 728); box(2.0, 2.0, 0.9, M(0x5E6563), e.x, 1.0, e.z, A, after); box(2.02, 0.12, 0.92, mat.column, e.x, 1.7, e.z, A, after); })();
+  (function () { const e = W(742, 728); ECO_PARTS.a1.push(box(2.0, 2.0, 0.9, M(0x5E6563), e.x, 1.0, e.z, A, after), box(2.02, 0.12, 0.92, mat.column, e.x, 1.7, e.z, A, after)); })();
   // ---- deck-top lighting for evening / late-night use: warm poles + LED strips in the handrails ----
   (function deckTopLights() {
     const pole = (w, h) => box(0.18, h, 0.18, mat.column, w.x, DECK_TOP + h / 2, w.z, 0, after);
@@ -787,7 +818,7 @@
   const soffitMat = M(0xF4F3EF, { side: THREE.DoubleSide });
   (function underside() {   // white soffit bounces daylight from the open edges and voids deep under the deck
     const g = new THREE.ShapeGeometry(shapeFrom(DECK_OUT, VOIDS)); g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, soffitMat); m.position.y = DECK_TOP - SLAB - 0.01; after.add(m);
+    const m = new THREE.Mesh(g, soffitMat); m.position.y = DECK_TOP - SLAB - 0.01; after.add(m); ECO_PARTS.p2.push(m);
   })();
   // kiosk moves into the gap between the building's west end and the deck corner, window facing the cars to the south
   (function movedKiosk() { const g = new THREE.Group(); const w = W(452, 525); g.position.set(w.x, 0, w.z); g.rotation.y = A - Math.PI / 2; after.add(g); kiosk(g, 0, 0); })();
@@ -911,7 +942,7 @@
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
       if (!inPoly(DECK_OUT, (mx + nx * 0.6) / S + 520, (mz + nz * 0.6) / S + 560)) { nx = -nx; nz = -nz; }
       const m = new THREE.Mesh(new THREE.BoxGeometry(len - 1.2, 0.012, 0.28), drain);
-      m.position.set(mx + nx * 0.6, DECK_TOP + 0.02, mz + nz * 0.6); m.rotation.y = Math.atan2(-dz, dx); after.add(m);
+      m.position.set(mx + nx * 0.6, DECK_TOP + 0.02, mz + nz * 0.6); m.rotation.y = Math.atan2(-dz, dx); after.add(m); ECO_PARTS.a2.push(m);
     }
   })();
   (function railing() {
@@ -1013,17 +1044,18 @@
     const g = sited(598, 553, after);
     const half = BW / 2 + 0.3, rise = 1.3, ang = Math.atan2(rise, half), len = Math.hypot(half, rise);
     const pnl = new THREE.Mesh(new THREE.BoxGeometry(BL - 1.6, 0.07, len - 0.5), mat.panel);
-    pnl.position.set(-0.6, F2_TOP + rise / 2 + 0.09, half / 2); pnl.rotation.x = ang; g.add(pnl);
+    pnl.position.set(-0.6, F2_TOP + rise / 2 + 0.09, half / 2); pnl.rotation.x = ang; g.add(pnl); ECO_PARTS.a1.push(pnl);
     const c = sited(CANOPY_AT[0], CANOPY_AT[1], after);
-    const cp = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.08, 11.8), mat.panel); cp.position.set(0, 5.05, 0); c.add(cp);
+    const cp = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.08, 11.8), mat.panel); cp.position.set(0, 5.05, 0); c.add(cp); ECO_PARTS.a1.push(cp);
   })();
   (function deckDrain() {
     const pipe = W(700, 706), sep = W(688, 727), tk = W(712, 726);
-    box(0.18, DECK_TOP, 0.18, mat.steel, pipe.x, DECK_TOP / 2, pipe.z, 0, after);                 // downpipe from the deck gutter
-    box(1.8, 1.0, 1.2, M(0x7F99A6), sep.x, 0.5, sep.z, A, after);                                 // oil-water separator
-    box(1.4, 0.12, 0.12, mat.steel, (sep.x + tk.x) / 2, 0.6, (sep.z + tk.z) / 2, A, after);
+    ECO_PARTS.a2.push(
+      box(0.18, DECK_TOP, 0.18, mat.steel, pipe.x, DECK_TOP / 2, pipe.z, 0, after),                 // downpipe from the deck gutter
+      box(1.8, 1.0, 1.2, M(0x7F99A6), sep.x, 0.5, sep.z, A, after),                                 // oil-water separator
+      box(1.4, 0.12, 0.12, mat.steel, (sep.x + tk.x) / 2, 0.6, (sep.z + tk.z) / 2, A, after));
   })();
-  (function tank() { const w = W(712, 726); const t = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.4, 20), mat.tank); t.position.set(w.x, 1.2, w.z); t.castShadow = true; after.add(t); })();
+  (function tank() { const w = W(712, 726); const t = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.4, 20), mat.tank); t.position.set(w.x, 1.2, w.z); t.castShadow = true; after.add(t); ECO_PARTS.a2.push(t); })();
   // cars: parking deck, display spots by the cafe, driveway, lower level, wash
   // the same 8 deck cars as before, now parked (reversed in) in the stalls
   [['r1', 0], ['r1', 2], ['r1', 3], ['r2', 1], ['r2', 4], ['cafe', 2], ['cafe', 5], ['cafe', 7]].forEach(([row, i]) => {
@@ -1069,7 +1101,7 @@
     const el = document.createElement('div'); el.className = 'lbl' + (opts.warn ? ' warn' : '') + (opts.isNew ? ' new' : '');
     if (opts.tag) { const t = document.createElement('span'); t.className = 'tag ' + opts.tag[0].toLowerCase(); t.textContent = opts.tag; el.appendChild(t); }
     el.appendChild(document.createTextNode(text)); labelsEl.appendChild(el);
-    const w = W(tx, ty); labels.push({ el, v: new THREE.Vector3(w.x, y, w.z), mode: opts.mode || 'both', layer: opts.layer || 'base' });
+    const w = W(tx, ty); labels.push({ el, v: new THREE.Vector3(w.x, y, w.z), mode: opts.mode || 'both', layer: opts.layer || 'base', tag: opts.tag });
   }
   label('이면도로', 470, 32, DECK + 1.6);
   label('진입로 (내리막)', 925, 220, 3.6, { mode: 'before' });
@@ -1133,6 +1165,12 @@
   }
   const BRAND = [[mat.red, 0xB3261E, 0xB08D57], [mat.charcoal, 0x3B3D41, 0x27302C], [mat.roofDark, 0x2C2E31, 0x202824]];
   function apply() {
+    ecoRestore();
+    if (ecoKey && state.mode !== 'after') { ecoKey = null; document.querySelectorAll('.eco-btn').forEach(b => b.setAttribute('aria-pressed', 'false')); }
+    applyBase();
+    if (ecoKey) ecoApply(ecoKey);
+  }
+  function applyBase() {
     const isA = state.mode === 'after';
     BRAND.forEach(([m, now, next]) => m.color.setHex(isA ? next : now));
     plays.forEach(pl => { pl.route.visible = state.flow; });
@@ -1391,6 +1429,70 @@
     });
   })();
 
+  // ---------- eco highlight: everything else drops to half brightness, the chosen element breathes white ----------
+  const ECO_DEF = {
+    p1: { tag: 'P1', name: '데크 그늘 지붕', kind: '패시브', desc: '주차 데크가 그대로 1층 세차·드라잉존의 지붕', tags: ['P1'] },
+    p2: { tag: 'P2', name: '북측 고창 · 흰 밑면', kind: '패시브', desc: '불 켜기 전에 낮빛을 데크 아래 깊이 들임', tags: ['P3', 'P4'] },
+    a1: { tag: 'A1', name: '태양광 · ESS · LED 천장', kind: '액티브', desc: '지붕 발전 → 남는 전기는 배터리 → 밤 조명', tags: ['A1', 'A3'] },
+    a2: { tag: 'A2', name: '빗물처리', kind: '액티브', desc: '지붕·데크 빗물 → 유수분리기 → 탱크 → 세차용수', tags: ['A2'] }
+  };
+  var ecoKey = null, ecoSaved = new Map(), ecoSwapped = [], ecoHL = new Map(), ecoBg = null, ecoFog = null;
+  const ECO_WHITE = new THREE.Color(0xFFFFFF);
+  function ecoApply(key) {
+    const hl = new Set(); ECO_PARTS[key].forEach(o => o.traverse(c => { if (c.isMesh) hl.add(c); }));
+    hl.forEach(m => {
+      const orig = m.material; let c = ecoHL.get(orig);
+      if (!c) { c = orig.clone(); if (c.emissive) c.emissive.copy(ECO_WHITE); ecoHL.set(orig, c); }
+      ecoSwapped.push([m, orig]); m.material = c;
+    });
+    const glow = new Set(ecoHL.values());
+    scene.traverse(o => {
+      if (!o.material) return;
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(mt => {
+        if (!mt || glow.has(mt) || ecoSaved.has(mt)) return;
+        ecoSaved.set(mt, { c: mt.color ? mt.color.clone() : null, e: mt.emissive ? mt.emissive.clone() : null });
+        if (mt.color) mt.color.multiplyScalar(0.5);
+        if (mt.emissive) mt.emissive.multiplyScalar(0.5);
+      });
+    });
+    if (scene.background && scene.background.isColor) { ecoBg = scene.background.clone(); scene.background.multiplyScalar(0.5); }
+    if (scene.fog) { ecoFog = scene.fog.color.clone(); scene.fog.color.multiplyScalar(0.5); }
+    if (key === 'a1') { for (let i = 0; i < ledTiles.length; i++) ledMesh.setColorAt(i, ECO_WHITE); ledMesh.instanceColor.needsUpdate = true; }
+  }
+  function ecoRestore() {
+    ecoSwapped.forEach(([m, orig]) => { m.material = orig; }); ecoSwapped = [];
+    ecoHL.forEach(c => c.dispose()); ecoHL.clear();
+    ecoSaved.forEach((v, mt) => { if (v.c) mt.color.copy(v.c); if (v.e) mt.emissive.copy(v.e); }); ecoSaved.clear();
+    if (ecoBg && scene.background && scene.background.isColor) scene.background.copy(ecoBg); ecoBg = null;
+    if (ecoFog && scene.fog) scene.fog.color.copy(ecoFog); ecoFog = null;
+  }
+  const calmMotion = (() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+  function ecoPulse(now) {
+    if (!ecoKey) return;
+    const s = calmMotion ? 0.6 : 0.5 - 0.5 * Math.cos(now / 1000 * Math.PI * 2 / 2.4);   // 2.4 s breathe in-out
+    ecoHL.forEach(c => { if (c.isMeshBasicMaterial) c.color.setScalar(0.55 + 0.45 * s); else c.emissiveIntensity = 0.08 + 0.85 * s; });
+  }
+  function setEco(key) {
+    ecoKey = (ecoKey === key) ? null : key;
+    if (ecoKey && state.mode !== 'after') state.mode = 'after';
+    document.querySelectorAll('.eco-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.eco === ecoKey)));
+    apply();
+  }
+  (function buildEcoButtons() {
+    const list = document.getElementById('eco-btns');
+    Object.keys(ECO_DEF).forEach(k => {
+      const d = ECO_DEF[k], cls = k[0];
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'eco-btn'; b.dataset.eco = k; b.setAttribute('aria-pressed', 'false');
+      const t = document.createElement('span'); t.className = 'tag ' + cls; t.textContent = d.tag;
+      const who = document.createElement('span'); who.className = 'who';
+      const nm = document.createElement('b'); nm.append(d.name + ' - '); const em = document.createElement('em'); em.className = cls; em.textContent = d.kind; nm.appendChild(em);
+      const ds = document.createElement('small'); ds.textContent = d.desc;
+      who.append(nm, ds); b.append(t, who);
+      b.addEventListener('click', () => setEco(k));
+      list.appendChild(b);
+    });
+  })();
+
   // ---------- loop ----------
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -1409,12 +1511,13 @@
       if (k >= 1) tween = null;
     }
     stepPlay(now);
+    ecoPulse(now);
     controls.update();
     renderer.render(scene, camera);
     const w = stage.clientWidth, h = stage.clientHeight;
     for (const L of labels) {
       const show = state.label && (L.mode === 'both' || L.mode === state.mode) &&
-        (L.layer === 'base' || (L.layer === 'eco' && state.eco) || (L.layer === 'flow' && state.flow));
+        (L.layer === 'base' || (L.layer === 'eco' && (state.eco || (ecoKey && ECO_DEF[ecoKey].tags.includes(L.tag)))) || (L.layer === 'flow' && state.flow));
       if (!show) { L.el.style.display = 'none'; continue; }
       tmp.copy(L.v).project(camera);
       if (tmp.z > 1 || tmp.z < -1 || camera.position.distanceTo(L.v) < 2.5) { L.el.style.display = 'none'; continue; }
